@@ -1,188 +1,131 @@
-<h2>Trabalho Acadêmico | Gerenciador de Funcionários</h2>
+# UCB Employee Manager
 
-<h3>⚠️ Recomendação de Sistema Operacional</h3>
-<p>Este sistema é recomendado para uso no <strong>Windows</strong>, pois os componentes utilizados foram especificados e testados principalmente nessa plataforma.</p>
+A Portuguese-language employee directory built for **Teste de Software** at Universidade Católica de Brasília (UCB). Administrators can register, edit and deactivate employees. The project demonstrates how to verify a change across React, Spring Boot and MySQL using the browser and the API.
 
-<h3>📝 Descrição do Projeto</h3>
-<p>Este projeto foi desenvolvido com o objetivo de criar e testar um sistema web voltado à gestão de funcionários. Utilizando tecnologias como <strong>Java (Spring Boot)</strong>, <strong>JavaScript (React)</strong> e <strong>MySQL</strong>, a aplicação permite total manipulação de dados de funcionários, como: cadastro, edição, visualização e exclusão, integrando funcionalidades com um plano de testes bem definido. A proposta busca facilitar processos manuais, melhorar a visualização de dados e aumentar a eficiência operacional.</p>
+**Regression to try.** Create an active employee with badge number `000742`, change the job title and deactivate the record. Reload the page. The title and leading zeros should survive, the status should read **Inativo** and the deactivation button should be disabled. [The browser test](gerenciador-funcionarios/frontend/frontend/robot-tests/employee.robot) reads the API after each reload to check the stored values.
 
-<h3>🛠 Pré-requisitos</h3>
-<p>Antes de rodar o projeto, certifique-se de ter os seguintes itens instalados em sua máquina:</p>
-<ul>
-  <li><strong>Java 17 ou superior</strong> – <a href="https://www.oracle.com/java/technologies/downloads/#jdk17-windows" target="_blank" rel="noopener noreferrer">https://www.oracle.com/java/technologies/downloads/#jdk17-windows</a></li>
-  <li><strong>Maven 3 ou superior</strong> – <a href="https://maven.apache.org/download.cgi" target="_blank" rel="noopener noreferrer">https://maven.apache.org/download.cgi</a></li>
-  <li><strong>MySQL</strong> – <a href="https://dev.mysql.com/downloads/file/?id=541637" target="_blank" rel="noopener noreferrer">https://dev.mysql.com/downloads/file/?id=541637</a> (instalador completo recomendado)</li>
-  <li><strong>Git</strong> – <a href="https://git-scm.com/downloads" target="_blank" rel="noopener noreferrer">https://git-scm.com/downloads</a></li>
-</ul>
+![Employee directory with four active employees and one inactive employee, using synthetic records](docs/employee-directory.png)
 
-<h4>Instalação recomendada do MySQL</h4>
-<p>Recomendamos a instalação do <strong>MySQL completo</strong>, que inclui:</p>
-<ul>
-  <li>MySQL Server</li>
-  <li>MySQL Workbench (interface gráfica)</li>
-  <li>MySQL Shell</li>
-  <li>Ferramentas de linha de comando</li>
-</ul>
+## Academic origin
 
-<p>Durante a instalação, defina um usuário e uma senha de acesso. Guarde essas informações, pois você precisará utilizá-las na configuração do projeto.</p>
+The [original academic report](documenta%C3%A7%C3%A3o.pdf) credits **Gustavo Brian Maciel Rodrigues Portela**, **John Robert Campos de Lima Monteiro** and **Gustavo Camargo da Silva**. This is a collective project. The report records the original design and experiments. Use the instructions below for the current revision. Never reuse historical lab addresses, accounts or recorded sessions.
 
-<h3>💻 Criando o banco de dados via terminal</h3>
+The portfolio revision aligns the `ativo` field across the stack, protects administrator registration, replaces destructive schema creation with Flyway migrations and checks persistence in automated tests. This is a local demonstration for synthetic data. No new license is granted.
 
-<p>Após instalar o MySQL (utilizando o instalador completo recomendado), você precisará criar o banco de dados que o sistema usará. Siga os passos abaixo com atenção:</p>
+## Run locally
 
-<h4>1️⃣ Tente acessar o MySQL via terminal</h4>
-<p>Abra o Prompt de Comando ou PowerShell no Windows e digite:</p>
+Use Bash on Linux with JDK 21 (Java 17 bytecode), Node.js 24.24.0 with npm, OpenSSL, and a local MySQL 8.4 server with its command-line client. Builds download dependencies from Maven Central and npm. The Maven wrapper pins 3.9.12. Start each command block from the repository root unless stated otherwise.
 
-<pre><code>mysql -u root -p</code></pre>
+```bash
+git clone https://github.com/Gustavo-Brian/ucb-ts-trabalho.git
+cd ucb-ts-trabalho
+export BACK=gerenciador-funcionarios/backend
+export FRONT=gerenciador-funcionarios/frontend/frontend
+(cd "$BACK" && ./mvnw -B -ntp clean package)
+(cd "$FRONT" && npm ci --ignore-scripts && npm run build)
+```
 
-<p>Se o comando funcionar, digite sua senha quando solicitado e pule para a seção <strong>3️⃣ Criando o banco de dados</strong>.</p>
+### 1. Prepare a fresh local database
 
-<h4>❗ Caso receba o erro abaixo:</h4>
+Keep the historical schema separate. The earlier configuration could recreate tables at startup. This revision starts from an empty schema and never imports old data automatically. The following one-time example assumes a local MySQL administrator accessible via `mysql -u root -p`. Use an isolated server with unused names. Keep generated values in a private password manager for reuse across restarts.
 
-<pre><code>'mysql' não é reconhecido como um comando interno
-ou externo, um programa operável ou um arquivo em lotes.</code></pre>
+```bash
+export DB_PORT=3306 DB_NAME=staff DB_USER=staff
+export DB_PASSWORD=$(openssl rand -hex 24)
+export JWT_SECRET=$(openssl rand -base64 32)
+export BOOTSTRAP_KEY=$(openssl rand -hex 24)
+mysql -u root -p <<SQL
+CREATE DATABASE staff CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'staff'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
+GRANT ALL ON staff.* TO 'staff'@'127.0.0.1';
+SQL
+```
 
-<p>Isso significa que o MySQL não está configurado no PATH do sistema, e o terminal não consegue encontrar o comando.</p>
+### 2. Start both processes
 
-<h4>2️⃣ Adicionando MySQL ao PATH via terminal</h4>
+In the configured shell, start the API. Flyway applies [V1](gerenciador-funcionarios/backend/src/main/resources/db/migration/V1__staff.sql) and Hibernate validates it. In a second shell at the repository root, start the React preview.
 
-<p>Para resolver isso, execute o seguinte comando no mesmo terminal (atenção ao caminho, adapte caso seu MySQL esteja instalado em outro local):</p>
+```bash
+# Terminal 1
+java -jar "$BACK/target/gerenciadorfuncionarios-0.0.1-SNAPSHOT.jar"
+```
 
-<pre><code>setx PATH "%PATH%;C:\Program Files\MySQL\MySQL Server 8.0\bin"</code></pre>
+```bash
+# Terminal 2
+cd gerenciador-funcionarios/frontend/frontend
+npm run preview
+```
 
-<p>Após executar, feche o terminal. Em seguida, volte para a seção <strong>1️⃣ Tente acessar o MySQL via terminal</strong>.</p>
+Open [127.0.0.1:3000](http://127.0.0.1:3000). Vite proxies relative API requests to `127.0.0.1:19132`. Use the same hostname throughout. Only the backend connects to MySQL. The preview server is for local verification.
 
-<h4>3️⃣ Criando o banco de dados</h4>
+1. Select **Configurar primeiro acesso**. Enter a new username, password and the private value of `BOOTSTRAP_KEY`. The first account becomes `ROLE_ADMIN_ROOT`. Sign in with the new account.
+2. Choose **Novo funcionário**. Enter `Lia Sol`, `Analista` and `000742`. Keep **Ativo** checked. Use **Editar**, then **Inativar** and confirm. Refresh to check the saved state.
+3. Use **Novo administrador** to create an ordinary administrator. The current session stays with the root administrator. Use **Sair** to clear the browser session.
+4. Stop both processes with Ctrl+C. MySQL retains the records. Unset `BOOTSTRAP_KEY` before restarting the API after enrollment. Restart with the same database credentials to read the existing directory.
 
-<p>Depois de acessar o prompt do MySQL (indicado por <code>mysql&gt;</code>), crie o banco que será usado pelo projeto substituindo <code>nome_do_banco</code> pelo nome que desejar:</p>
+### Configuration
 
-<pre><code>CREATE DATABASE nome_do_banco;</code></pre>
+The backend reads environment variables at startup. There are no frontend secrets or automatic `.env` imports.
 
-<p>Para conferir se o banco foi criado corretamente, execute:</p>
+| Variable | Purpose |
+| --- | --- |
+| `DB_USER`, `DB_PASSWORD` | Required MySQL credentials. The local account owns its schema for migrations. |
+| `DB_NAME`, `DB_PORT` | Local schema and TCP port, defaulting to `staff` and `3306` |
+| `JWT_SECRET` | Required Base64 encoding of at least 32 random bytes. Changing it invalidates issued sessions. |
+| `BOOTSTRAP_KEY` | Private first-account setup key, at least 32 characters. Omit to disable initial enrollment. |
+| `TEST_DB_PASSWORD`, `TEST_DB_PORT` | Integration tests only. User and schema `staff_test` on loopback, port 3306 by default. |
+| `E2E_PASSWORD`, `CHROME_BIN` | Disposable browser-test password and optional Chrome executable path |
 
-<pre><code>SHOW DATABASES;</code></pre>
+## API contract
 
-<p>Finalize saindo do prompt MySQL com:</p>
+Spring generates [OpenAPI 3.1](http://127.0.0.1:19132/v3/api-docs) from the running backend. Keep cookies between requests. Before **each write**, fetch `GET /auth/csrf` and send the returned `token` in `X-XSRF-TOKEN` with the matching cookie. Missing CSRF protection returns 403. Use JSON request bodies.
 
-<pre><code>EXIT;</code></pre>
+| Operation | Expected result |
+| --- | --- |
+| `POST /auth/register` | 201. Send `username` and `password`. First enrollment also needs `X-Setup-Key`. Later registrations require root. |
+| `POST /auth/login` | 200 with username and role. Sets an HttpOnly, SameSite=Strict session cookie. Invalid credentials return 401. |
+| `GET /auth/me` · `POST /auth/logout` | 200 with the current account · 204 clearing the cookie |
+| `GET /api/funcionarios` · `GET /api/funcionarios/{id}` | 200 with a list sorted by name and ID or one record. Either administrator role can read and write employees. |
+| `POST /api/funcionarios` | 201 with the stored record, ID and version. Omit `version` when creating. |
+| `PUT /api/funcionarios/{id}` | 200. Submit all editable fields, the original `matricula` and latest `version`. Set `ativo` to false to deactivate. |
+| `DELETE /api/funcionarios/{id}` | 204. Permanent removal is restricted to root and available only through the API. |
 
-<p><strong>🔒 Guarde o nome do banco de dados que você criou</strong>. Ele será necessário na próxima etapa, onde configuraremos o projeto para se conectar a esse banco.</p>
+Example creation body:
 
-<hr>
+```json
+{"nome":"Lia Sol","cargo":"Analista","matricula":"000742","ativo":true}
+```
 
-<h3>🚀 Como Rodar o Projeto</h3>
+`matricula` is a unique string of 1–20 digits. Usernames accept 3–40 ASCII letters, digits, dots, hyphens or underscores. Passwords must contain at least 12 characters and fit within 72 UTF-8 bytes. Invalid fields return 400, missing authentication 401, insufficient privileges 403, unknown IDs 404 and duplicate or stale writes 409. Reload before retrying a conflict. Writes to the employee record are transactional. The list is intended for small datasets and has no pagination.
 
-<h4>1️⃣ Clonar o Repositório</h4>
-<p>Escolha o diretório onde deseja instalar o projeto no seu computador.</p>
-<p>Abra o terminal no diretório escolhido e execute o comando para clonar o repositório:</p>
+Sessions last 30 minutes. Logout clears the local cookie. An already copied JWT remains valid until expiry or key replacement. This loopback HTTP setup is unsuitable for public deployment or real employee data.
 
-<pre><code>git clone https://github.com/Gustavo-Brian/UCB-TS-Trabalho.git</code></pre>
+## Verification
 
-<h4>2️⃣ Configurar o Projeto</h4>
-<p>Abra o arquivo <code>application.properties</code>, localizado em <code>gerenciador-funcionarios/backend/src/main/resources</code>, e configure-o com as credenciais do seu banco de dados MySQL e a porta desejada:</p>
+The [workflow](.github/workflows/verify.yml) runs on pull requests and pushes to main. Use a disposable MySQL instance for the following checks. Stop the manual servers first. Keep the shell variables from setup. Use Python 3.14, Chrome and a matching ChromeDriver on PATH.
 
-<pre><code>spring.datasource.url=jdbc:mysql://localhost:3306/nome_do_banco
-spring.datasource.username=seu_usuario
-spring.datasource.password=sua_senha
-server.port=porta_desejada
-</code></pre>
+```bash
+export TEST_DB_PASSWORD=$(openssl rand -hex 24)
+export TEST_DB_PORT="$DB_PORT" DB_NAME=staff_ui
+export E2E_PASSWORD=$(openssl rand -hex 24)
+export BOOTSTRAP_KEY=$(openssl rand -hex 24)
+mysql -u root -p <<SQL
+CREATE DATABASE staff_test;
+CREATE DATABASE staff_ui;
+CREATE USER 'staff_test'@'127.0.0.1' IDENTIFIED BY '$TEST_DB_PASSWORD';
+GRANT ALL ON staff_test.* TO 'staff_test'@'127.0.0.1';
+GRANT ALL ON staff_ui.* TO 'staff'@'127.0.0.1';
+SQL
+(cd "$BACK" && ./mvnw -B -ntp -DfailIfNoTests=true clean verify dependency:analyze-duplicate \
+  com.github.spotbugs:spotbugs-maven-plugin:4.10.5.0:check -Dspotbugs.threshold=High)
+(cd "$FRONT" && npm ci --ignore-scripts && npm audit --audit-level=high && npm run lint && npm test && npm run build)
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --only-binary=:all: -r "$FRONT/robot-tests/requirements.txt"
+python -m pip check
+bash ci/browser.sh
+```
 
-<p>O Spring Boot será responsável por gerar automaticamente as tabelas no banco assim que a aplicação for executada.</p>
-
-<h4>3️⃣ Compilar e Executar o Projeto</h4>
-
-<p>
-Navegue até o diretório <code>backend</code> do projeto, onde está localizado o arquivo <code>pom.xml</code>. 
-É essencial que o terminal esteja apontando para esse diretório, pois o Maven precisa encontrar esse arquivo para compilar e executar corretamente a aplicação.
-</p>
-
-<p>
-No terminal, com ele aberto no diretório onde está localizado o diretório <code>UCB-TS-Trabalho</code>, execute o comando abaixo para navegar até o diretório correto (ajuste o caminho conforme a localização do seu projeto):
-</p>
-
-<pre><code>cd UCB-TS-Trabalho/gerenciador-funcionarios/backend</code></pre>
-
-<p>Em seguida, execute os comandos abaixo separadamente:</p>
-
-<ol>
-  <li>
-    <strong>Compile o projeto:</strong>
-    <pre><code>mvn clean install</code></pre>
-  </li>
-  <li>
-    <strong>Após a compilação bem-sucedida, inicie o servidor Spring Boot:</strong>
-    <pre><code>mvn spring-boot:run</code></pre>
-  </li>
-</ol>
-
-<p>Se tudo estiver configurado corretamente, a aplicação será iniciada e você verá as mensagens de inicialização do Spring Boot no terminal.</p>
-
-<p><strong>Atenção:</strong> Caso você feche o terminal que está executando o servidor, a aplicação será encerrada automaticamente, pois o servidor depende da sessão ativa do terminal para continuar em execução.</p>
-
-<h4>4️⃣ Acessar a Aplicação</h4>
-<p>Abra seu navegador e acesse:</p>
-
-<pre><code>http://localhost:porta/</code></pre>
-
-<hr>
-
-<h3>🚀 Roteiro de Instalação e Execução do Projeto Frontend</h3>
-
-<h4>📝 Passo 1️⃣ — Instalar o Node.js (se ainda não tiver)</h4>
-<p>1. Acesse: <a href="https://nodejs.org" target="_blank">https://nodejs.org</a></p>
-<p>2. Baixe a versão <strong>LTS</strong> e instale.</p>
-<p>✅ Após instalar, verifique no terminal/cmd:</p>
-<pre><code>node -v
-npm -v</code></pre>
-<p>Se os comandos funcionarem, vá direto para o <strong>Passo 3️⃣</strong>.</p>
-<p>❗ Caso apareça "comando desconhecido", siga para o <strong>Passo 2️⃣</strong> para configurar as variáveis de ambiente.</p>
-
-<h4>📝 Passo 2️⃣ — Configurar variáveis de ambiente (Windows)</h4>
-<p>1. Vá em <strong>Painel de Controle &gt; Sistema &gt; Configurações Avançadas do Sistema &gt; Variáveis de Ambiente</strong></p>
-<p>2. Em <strong>Path</strong>, adicione o caminho onde o Node.js foi instalado (normalmente):</p>
-<pre><code>C:\Program Files\nodejs\</code></pre>
-<p>3. Feche e abra o terminal novamente.</p>
-<p>4. Volte ao <strong>Passo 1️⃣</strong> e verifique novamente com:</p>
-<pre><code>node -v
-npm -v</code></pre>
-
-<h4>📝 Passo 3️⃣ — Instalar e rodar o projeto</h4>
-<p>1. Navegue até o diretório <code>frontend</code> do projeto (onde está o arquivo <code>package-lock.json</code>).</p>
-<p>2. Execute:</p>
-<pre><code>npm install</code></pre>
-<p>❗ Se der erro, verifique se o Node está instalado corretamente com:</p>
-<pre><code>npm -v</code></pre>
-<p>Se o <code>npm</code> não estiver instalado, refaça o <strong>Passo 2️⃣</strong>.</p>
-<p>3. Para iniciar o projeto:</p>
-<pre><code>npm start</code></pre>
-<p>Por padrão, o servidor será iniciado na porta <strong>3000</strong>.</p>
-
-<h4>⚠️ Caso a porta 3000 já esteja em uso</h4>
-<p>Você pode:</p>
-<ul>
-  <li>Finalizar o processo que está usando a porta 3000</li>
-  <li><strong>OU</strong> criar um arquivo <code>.env</code> para definir uma nova porta</li>
-</ul>
-
-<h4>Como criar o <code>.env</code></h4>
-<p>1. Na raiz do projeto (onde está o <code>package.json</code>), crie um arquivo chamado:</p>
-<pre><code>.env</code></pre>
-<p>2. Adicione dentro dele:</p>
-<pre><code>PORT=3001</code></pre>
-<p>(Troque <code>3001</code> pela porta que quiser.)</p>
-<p>3. Salve o arquivo.</p>
-<p>4. Rode novamente:</p>
-<pre><code>npm start</code></pre>
-
-<h4>4️⃣ Acessar a Aplicação</h4>
-<p>Abra seu navegador e acesse:</p>
-
-<pre><code>http://localhost:porta/</code></pre>
-
-<hr>
-<h3>📌 Considerações Finais</h3>
-<ul>
-  <li>Este projeto foi desenvolvido com foco acadêmico e visa demonstrar boas práticas de desenvolvimento com testes e arquitetura em camadas.</li>
-  <li>Ele oferece uma base para a construção de sistemas reais de gestão de funcionários.</li>
-  <li>O projeto foi desenvolvido de forma modular, permitindo que o backend (API) e o frontend sejam utilizados de forma independente. Isso facilita futuras expansões, integrações ou substituições de tecnologias em cada camada.</li>
-</ul>
+- JUnit and Mockito test authentication and JWT handling. Failsafe starts Spring on a random port and verifies HTTP responses and MySQL rows. See the backend's `target/surefire-reports` and `target/failsafe-reports`.
+- Vitest and Testing Library exercise the actual form, table, retry and cancellation behavior.
+- Robot Framework and Selenium start from an empty `staff_ui` database. The script runs the built application on ports 3000 and 19132, then stops both processes. It disables Robot reports and automatic failure screenshots to keep session data out of artifacts. The sample rows remain available for inspection. Use a fresh disposable database such as `staff_ui2` with the same grant for another browser run. Restore `DB_NAME=staff` for manual use.
