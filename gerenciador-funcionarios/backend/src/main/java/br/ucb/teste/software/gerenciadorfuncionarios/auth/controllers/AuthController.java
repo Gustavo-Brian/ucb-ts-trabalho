@@ -1,58 +1,67 @@
 package br.ucb.teste.software.gerenciadorfuncionarios.auth.controllers;
 
-import br.ucb.teste.software.gerenciadorfuncionarios.auth.dtos.LoginRequest;
+import br.ucb.teste.software.gerenciadorfuncionarios.auth.configs.JwtAuthenticationFilter;
 import br.ucb.teste.software.gerenciadorfuncionarios.auth.dtos.AuthResponse;
-import br.ucb.teste.software.gerenciadorfuncionarios.auth.dtos.RegisterRequest;
-import br.ucb.teste.software.gerenciadorfuncionarios.auth.exceptions.UsernameAlreadyExistsException;
+import br.ucb.teste.software.gerenciadorfuncionarios.auth.dtos.LoginRequest;
+import br.ucb.teste.software.gerenciadorfuncionarios.auth.enums.Role;
 import br.ucb.teste.software.gerenciadorfuncionarios.auth.services.AuthService;
+import br.ucb.teste.software.gerenciadorfuncionarios.auth.services.JwtService;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
-// Controlador REST para operações de autenticação.
+import java.time.Duration;
+
 @RestController
-@RequestMapping("/auth") // Define o caminho base para todos os endpoints neste controlador.
+@RequestMapping("/auth")
 public class AuthController {
+    private final AuthService auth;
+    private final JwtService jwt;
 
-    private final AuthService authService;
-
-    // Construtor com injeção de dependência do AuthService.
-    public AuthController(AuthService authService) {
-        this.authService = authService;
+    public AuthController(AuthService auth, JwtService jwt) {
+        this.auth = auth;
+        this.jwt = jwt;
     }
 
-    // Endpoint para registrar novos usuários.
-    // POST /auth/register
+    public record CsrfResponse(String token) {}
+
+    @GetMapping("/csrf")
+    @Operation(summary = "Fetch a masked X-XSRF-TOKEN for this browser before a write")
+    public CsrfResponse csrf(@io.swagger.v3.oas.annotations.Parameter(hidden = true) CsrfToken csrf) {
+        return new CsrfResponse(csrf.getToken());
+    }
+
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        try {
-            // Chama o serviço para registrar o usuário e obter o token JWT.
-            AuthResponse response = authService.register(request);
-            return ResponseEntity.status(HttpStatus.CREATED).body(response); // Retorna 201 Created com o token.
-        } catch (UsernameAlreadyExistsException e) {
-            // Se o nome de usuário já existir, retorna 409 Conflict.
-            return ResponseEntity.status(HttpStatus.CONFLICT).build();
-        } catch (SecurityException e) {
-            // Se a criação de administrador não for autorizada, retorna 403 Forbidden.
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        } catch (Exception e) {
-            // Para outras exceções, retorna 500 Internal Server Error.
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create the first root with X-Setup-Key, or an admin as root")
+    public AuthResponse register(@Valid @RequestBody LoginRequest request, Authentication actor,
+                                 @RequestHeader(value = "X-Setup-Key", required = false) String key) {
+        return auth.register(request, actor, key);
     }
 
-    // Endpoint para autenticar usuários e obter um token JWT.
-    // POST /auth/login
     @PostMapping("/login")
+    @Operation(summary = "Log in and set a 30-minute HttpOnly session cookie")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        try {
-            // Chama o serviço para autenticar o usuário e obter o token JWT.
-            AuthResponse response = authService.login(request);
-            return ResponseEntity.ok(response); // Retorna 200 OK com o token.
-        } catch (Exception e) {
-            // Em caso de falha na autenticação (ex: credenciais inválidas), retorna 401 Unauthorized.
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+        var user = auth.login(request);
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie(jwt.issue(user.getUsername()), JwtService.LIFETIME))
+                .body(new AuthResponse(user));
+    }
+
+    @GetMapping("/me")
+    public AuthResponse me(Authentication actor) {
+        return new AuthResponse(actor.getName(), Role.valueOf(actor.getAuthorities().iterator().next().getAuthority()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO)).build();
+    }
+
+    private String cookie(String value, Duration duration) {
+        return ResponseCookie.from(JwtAuthenticationFilter.COOKIE, value)
+                .path("/").httpOnly(true).sameSite("Strict").maxAge(duration).build().toString();
     }
 }

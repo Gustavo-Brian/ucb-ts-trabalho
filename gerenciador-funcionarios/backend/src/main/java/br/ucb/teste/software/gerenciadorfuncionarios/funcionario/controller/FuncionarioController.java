@@ -3,8 +3,9 @@ package br.ucb.teste.software.gerenciadorfuncionarios.funcionario.controller;
 import br.ucb.teste.software.gerenciadorfuncionarios.funcionario.dto.FuncionarioRequestDTO;
 import br.ucb.teste.software.gerenciadorfuncionarios.funcionario.dto.FuncionarioResponseDTO;
 import br.ucb.teste.software.gerenciadorfuncionarios.funcionario.service.FuncionarioService;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,45 +13,39 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/funcionarios")
 public class FuncionarioController {
+    private final FuncionarioService service;
 
-    private final FuncionarioService funcionarioService;
-
-    public FuncionarioController(FuncionarioService funcionarioService) {
-        this.funcionarioService = funcionarioService;
+    public FuncionarioController(FuncionarioService service) {
+        this.service = service;
     }
 
     @PostMapping
-    public ResponseEntity<FuncionarioResponseDTO> criarFuncionario(@RequestBody FuncionarioRequestDTO requestDTO) {
-        FuncionarioResponseDTO newFuncionario = funcionarioService.criarFuncionario(requestDTO);
-        return new ResponseEntity<>(newFuncionario, HttpStatus.CREATED);
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create an employee with a unique string matricula and no version")
+    public FuncionarioResponseDTO criar(@Valid @RequestBody FuncionarioRequestDTO dados) {
+        return service.criar(dados);
     }
 
     @GetMapping
-    public ResponseEntity<List<FuncionarioResponseDTO>> listarTodosFuncionarios() {
-        List<FuncionarioResponseDTO> funcionarios = funcionarioService.listarTodosFuncionarios();
-        return ResponseEntity.ok(funcionarios);
+    public List<FuncionarioResponseDTO> listar() {
+        return service.listar();
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<FuncionarioResponseDTO> buscarFuncionarioPorId(@PathVariable Long id) {
-        return funcionarioService.buscarFuncionarioPorId(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public FuncionarioResponseDTO buscar(@PathVariable long id) {
+        return service.buscar(id);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<FuncionarioResponseDTO> atualizarFuncionario(@PathVariable Long id, @RequestBody FuncionarioRequestDTO requestDTO) {
-        try {
-            FuncionarioResponseDTO updatedFuncionario = funcionarioService.atualizarFuncionario(id, requestDTO);
-            return ResponseEntity.ok(updatedFuncionario);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+    @Operation(summary = "Edit or deactivate using the current version and unchanged matricula")
+    public FuncionarioResponseDTO atualizar(@PathVariable long id, @Valid @RequestBody FuncionarioRequestDTO dados) {
+        return service.atualizar(id, dados);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deletarFuncionario(@PathVariable Long id) {
-        funcionarioService.deletarFuncionario(id);
-        return ResponseEntity.noContent().build();
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Permanently delete a record as root only")
+    public void excluir(@PathVariable long id) {
+        service.excluir(id);
     }
 }
