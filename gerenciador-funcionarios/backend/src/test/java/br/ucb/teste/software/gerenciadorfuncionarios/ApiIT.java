@@ -125,6 +125,7 @@ class ApiIT {
         call(admin, "POST", EMPLOYEES, body.replace("ativo", "setAtivo"), 400);
         call(admin, "POST", EMPLOYEES, body.replace("true", "null"), 400);
         call(admin, "POST", EMPLOYEES, body.replace(number, "12-A"), 400);
+        call(admin, "POST", EMPLOYEES, body.replace("\"" + number + "\"", "123"), 400);
         call(admin, "POST", EMPLOYEES, body.replace("Analista", "  "), 400);
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM funcionario WHERE matricula=?", Integer.class, number));
     }
@@ -145,6 +146,8 @@ class ApiIT {
     void publishesApiForActualRoutes() throws Exception {
         var spec = call(client(), "GET", "/v3/api-docs", null, 200);
         assertTrue(spec.get("openapi").asString().startsWith("3.1"));
+        assertTrue(spec.get("paths").get("/auth/logout").get("post").get("responses").has("204"));
+        assertTrue(spec.get("paths").get(EMPLOYEES).get("post").get("responses").has("409"));
         assertTrue(spec.get("paths").get(EMPLOYEES + "/{id}").has("put"));
         assertTrue(spec.at("/components/schemas/FuncionarioResponseDTO/properties").has("ativo"));
     }
