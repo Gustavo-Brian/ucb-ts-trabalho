@@ -1,0 +1,89 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  full-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      DB_PORT: '33967'
+      TEST_DB_PORT: '33967'
+      DB_NAME: staff_ui
+      DB_USER: staff
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          overwrite-settings: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Provision two isolated MySQL databases
+        run: |
+          for key in MYSQL_ROOT_PASSWORD TEST_DB_PASSWORD DB_PASSWORD JWT_SECRET BOOTSTRAP_KEY E2E_PASSWORD; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            export "$key=$value"
+            if [[ "$key" != MYSQL_ROOT_PASSWORD ]]; then echo "$key=$value" >> "$GITHUB_ENV"; fi
+          done
+          docker run -d --name staff-db -p 127.0.0.1:33967:3306 -e MYSQL_ROOT_PASSWORD \
+            mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+          for attempt in {1..90}; do
+            if docker exec staff-db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot -e "SELECT 1"' 2>/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec -i staff-db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot' <<SQL
+          CREATE DATABASE staff_test;
+          CREATE DATABASE staff_ui;
+          CREATE USER 'staff_test'@'%' IDENTIFIED BY '$TEST_DB_PASSWORD';
+          CREATE USER 'staff'@'%' IDENTIFIED BY '$DB_PASSWORD';
+          GRANT ALL ON staff_test.* TO 'staff_test'@'%';
+          GRANT ALL ON staff_ui.* TO 'staff'@'%';
+          SQL
+      - name: Verify API, MySQL and Java bytecode
+        working-directory: gerenciador-funcionarios/backend
+        run: |
+          ./mvnw -B -ntp -DfailIfNoTests=true clean verify dependency:analyze-duplicate \
+            com.github.spotbugs:spotbugs-maven-plugin:4.10.5.0:check -Dspotbugs.threshold=High
+          python - <<'PY'
+          import xml.etree.ElementTree as xml
+          from pathlib import Path
+          for suite in ("surefire", "failsafe"):
+              tests = [case for report in Path(f"target/{suite}-reports").glob("TEST-*.xml")
+                       for case in xml.parse(report).iter("testcase")]
+              if not tests or any(case.find("skipped") is not None for case in tests):
+                  raise SystemExit(f"Missing or skipped tests in {suite}")
+              print(f"{suite}: {len(tests)} tests")
+          PY
+      - name: Audit, lint, test and build React
+        working-directory: gerenciador-funcionarios/frontend/frontend
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm run lint
+          npm test
+          npm run build
+      - name: Test the production build in Chrome
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install --only-binary=:all: -r gerenciador-funcionarios/frontend/frontend/robot-tests/requirements.txt
+          python -m pip check
+          google-chrome --version
+          chromedriver --version
+          bash ci/browser.sh
