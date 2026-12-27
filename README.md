@@ -1,16 +1,16 @@
 # UCB Employee Manager
 
-A Portuguese-language employee directory built for **Teste de Software** at Universidade Católica de Brasília (UCB). Administrators can register, edit and deactivate employees. The project demonstrates how to verify a change across React, Spring Boot and MySQL using the browser and the API.
+A Portuguese-language employee directory. Administrators can register, edit and deactivate employees. The project demonstrates how to verify a change across React, Spring Boot and MySQL using the browser and the API.
 
 **Regression to try.** Create an active employee with badge number `000742`, change the job title and deactivate the record. Reload the page. The title and leading zeros should survive, the status should read **Inativo** and the deactivation button should be disabled. [The browser test](gerenciador-funcionarios/frontend/frontend/robot-tests/employee.robot) reads the API after each reload to check the stored values.
 
 ![Employee directory with four active employees and one inactive employee, using synthetic records](docs/employee-directory.png)
 
-## Academic origin
+## Project Background
 
-The [original academic report](documenta%C3%A7%C3%A3o.pdf) credits **Gustavo Brian Maciel Rodrigues Portela**, **John Robert Campos de Lima Monteiro** and **Gustavo Camargo da Silva**. This is a collective project. The report records the original design and experiments. Use the instructions below for the current revision. Never reuse historical lab addresses, accounts or recorded sessions.
+This employee directory was a group assignment for **Teste de Software** at Universidade Católica de Brasília (UCB). The [original academic report](documenta%C3%A7%C3%A3o.pdf) credits **Gustavo Brian Maciel Rodrigues Portela**, **John Robert Campos de Lima Monteiro** and **Gustavo Camargo da Silva**. The December 2026 portfolio revision aligned the `ativo` field across React and Spring Boot, protected administrator registration, introduced Flyway migrations and added tests that verify saved changes after a reload.
 
-The portfolio revision aligns the `ativo` field across the stack, protects administrator registration, replaces destructive schema creation with Flyway migrations and checks persistence in automated tests. This is a local demonstration for synthetic data. No new license is granted.
+The report records the original design and experiments. Use the instructions below for the current revision. Never reuse historical lab addresses, accounts or recorded sessions. This is a local demonstration for synthetic data. No new license is granted.
 
 ## Run locally
 
